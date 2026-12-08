@@ -4,6 +4,7 @@ import com.thelightphone.lp3Keyboard.ui.composer.ImeComposingActions
 import com.thelightphone.lp3Keyboard.ui.layout.EnQwerty
 import com.thelightphone.lp3Keyboard.ui.layout.EnShared
 import com.thelightphone.lp3Keyboard.ui.layout.ZhuyinLayout
+import com.thelightphone.lp3Keyboard.ui.layout.ZhuyinPunctuationLayout
 import com.thelightphone.lp3Keyboard.ui.viewmodel.Lp3RepeatableKeyboardCallback
 import com.thelightphone.lp3Keyboard.ui.viewmodel.ZhuyinLp3KeyboardViewModel
 import io.mockk.mockk
@@ -164,5 +165,46 @@ class ZhuyinViewModelTest {
     fun `123 still opens the number layout on a normal tap`() {
         vm.onSpecialKeyReleased(SpecialKey.Numbers)
         assertSame(EnShared.NumberLayout, vm.layoutFlow.value)
+    }
+
+    @Test
+    fun `a sentence-start caps request does not switch to English`() {
+        // The IME asks for single caps after a sentence ends; on a real LP3 the
+        // next key then dropped 注音 for the English letters.
+        vm.setCapsMode(true)
+        vm.onKeyReleased('，'.code)
+        assertSame(ZhuyinLayout, vm.layoutFlow.value)
+        type("ㄎ")
+        assertSame(ZhuyinLayout, vm.layoutFlow.value)
+    }
+
+    @Test
+    fun `punctuation commits the pending reading first`() {
+        type("ㄋㄧˇ")
+        vm.onKeyReleased('，'.code)
+        assertEquals(listOf<CharSequence>("你"), ime.committed)
+        assertEquals(listOf('，'.code), ime.released)
+        assertFalse(vm.composerStateFlow.value.isActive)
+    }
+
+    @Test
+    fun `punctuation page types one mark and returns`() {
+        type("ㄋㄧˇ")
+        vm.onSpecialKeyReleased(SpecialKey.Symbols)
+        // The reading was committed rather than dropped on the way out.
+        assertEquals(listOf<CharSequence>("你"), ime.committed)
+        assertSame(ZhuyinPunctuationLayout, vm.layoutFlow.value)
+
+        vm.onKeyReleased('？'.code)
+        assertEquals(listOf('？'.code), ime.released)
+        assertSame(ZhuyinLayout, vm.layoutFlow.value)
+    }
+
+    @Test
+    fun `the punctuation key toggles the page closed`() {
+        vm.onSpecialKeyReleased(SpecialKey.Symbols)
+        vm.onSpecialKeyReleased(SpecialKey.Symbols)
+        assertSame(ZhuyinLayout, vm.layoutFlow.value)
+        assertTrue(ime.released.isEmpty())
     }
 }

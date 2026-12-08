@@ -11,6 +11,7 @@ import com.thelightphone.lp3Keyboard.ui.composer.ImeComposingActions
 import com.thelightphone.lp3Keyboard.ui.layout.EnQwerty
 import com.thelightphone.lp3Keyboard.ui.layout.Layout
 import com.thelightphone.lp3Keyboard.ui.layout.ZhuyinLayout
+import com.thelightphone.lp3Keyboard.ui.layout.ZhuyinPunctuationLayout
 import com.thelightphone.lp3Keyboard.ui.zhuyin.CandidateSource
 import com.thelightphone.lp3Keyboard.ui.zhuyin.StubCandidateSource
 import com.thelightphone.lp3Keyboard.ui.zhuyin.ZhuyinComposer
@@ -94,6 +95,23 @@ class ZhuyinLp3KeyboardViewModel<SwipeResult>(
         super.setLayout(layout)
     }
 
+    /**
+     * Commit a pending reading as its top candidates before anything else goes
+     * into the field (punctuation, the punctuation page), so the reading isn't
+     * replaced or stranded.
+     */
+    private fun commitPendingComposition() {
+        var guard = 0
+        while (!composer.isEmpty && guard++ < 32) {
+            val top = composer.snapshot().candidates.firstOrNull() ?: break
+            onCandidateSelected(top)
+        }
+        resetComposer()
+    }
+
+    private val onZhuyinPage get() =
+        layoutFlow.value == ZhuyinLayout || layoutFlow.value == ZhuyinPunctuationLayout
+
     override fun onCandidateSelected(candidate: ComposerCandidate) {
         haptic()
         imeActions?.onCommitCandidate(candidate.text)
@@ -112,7 +130,17 @@ class ZhuyinLp3KeyboardViewModel<SwipeResult>(
             syncComposer()
             return
         }
+        if (onZhuyinPage) {
+            commitPendingComposition()
+            // The IME asks for single caps at sentence starts (e.g. after "。");
+            // the base class would answer the next key by switching to the
+            // English letters. Clearing it here leaves 注音 up.
+            setCapsMode(false)
+        }
+        val fromPunctuation = layoutFlow.value == ZhuyinPunctuationLayout
         super.onKeyReleased(code)
+        // One mark per visit: the punctuation page returns to 注音.
+        if (fromPunctuation) setLayout(ZhuyinLayout)
     }
 
     /** Set by the long-press that returns to 注音, so the release is swallowed. */
@@ -130,6 +158,16 @@ class ZhuyinLp3KeyboardViewModel<SwipeResult>(
             composer.backspace()
         ) {
             syncComposer()
+            return
+        }
+        // "，" (the emoji key's place) toggles the full-width punctuation page.
+        if (key == SpecialKey.Symbols && onZhuyinPage) {
+            if (layoutFlow.value == ZhuyinPunctuationLayout) {
+                setLayout(ZhuyinLayout)
+            } else {
+                commitPendingComposition()
+                setLayout(ZhuyinPunctuationLayout)
+            }
             return
         }
         super.onSpecialKeyReleased(key)
