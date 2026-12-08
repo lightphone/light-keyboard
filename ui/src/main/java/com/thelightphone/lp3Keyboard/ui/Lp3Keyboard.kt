@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thelightphone.lp3Keyboard.ui.layout.EnQwerty
@@ -420,7 +421,8 @@ fun RowScope.Key(
     swipeConfig: SwipeConfig?,
     enableKeyAnimation: Boolean,
     override: SpecialKey? = null,
-    width: Dp = STANDARD_KEY_WIDTH_DP.dp
+    width: Dp = STANDARD_KEY_WIDTH_DP.dp,
+    textSize: TextUnit = STANDARD_KEY_TEXT_SP.sp
 ) {
     var pressed by remember { mutableStateOf(false) }
     val label = remember(code) { buildString { appendCodePoint(code) } }
@@ -476,7 +478,7 @@ fun RowScope.Key(
             color = LocalKeyboardColors.current.foreground,
             fontFamily = LocalAkkuratFamily.current,
             fontWeight = FontWeight.Normal,
-            fontSize = STANDARD_KEY_TEXT_SP.sp,
+            fontSize = textSize,
             modifier = Modifier.then(
                 if (enableKeyAnimation) {
                     Modifier.graphicsLayer {
@@ -498,7 +500,8 @@ fun RowScope.MultiLabelKey(
     labelText: String,
     key: SpecialKey,
     callback: Lp3KeyboardCallback,
-    enableKeyAnimation: Boolean
+    enableKeyAnimation: Boolean,
+    width: Dp = ICON_KEY_WIDTH_DP.dp
 ) {
     var pressed by remember { mutableStateOf(false) }
     val onPressed = remember(key, callback) { { callback.onSpecialKeyPressed(key) } }
@@ -506,7 +509,7 @@ fun RowScope.MultiLabelKey(
     val onLongPressed = remember(key, callback) { { callback.onSpecialKeyLongPressed(key) } }
     Box(
         modifier = Modifier
-            .width(ICON_KEY_WIDTH_DP.dp)
+            .width(width)
             .fillMaxHeight()
             .keyInput(
                 inputKey = labelText,
@@ -615,21 +618,42 @@ fun ColumnScope.ThirdRow(
         if (characters.length == 5) {
             Spacer(Modifier.width(STANDARD_KEY_WIDTH_DP.dp))
         }
-        IconKey(
-            R.drawable.back_lp3,
-            SpecialKey.Backspace,
-            callback,
-            keyboardOptions.enableKeyAnimation,
-            width = ICON_KEY_WIDTH_DP.dp,
-            modifier = Modifier.padding(10.dp).padding(start = 8.dp, bottom = 6.dp)
-        )
+        BackspaceKey(callback, keyboardOptions.enableKeyAnimation)
     }
+}
+
+/** Width of [ThirdRow] with 7 characters: shift + letters + backspace, centered. */
+const val THIRD_ROW_WIDTH_DP = ICON_KEY_WIDTH_DP * 2 + STANDARD_KEY_WIDTH_DP * 7
+
+/**
+ * The backspace key as [ThirdRow] draws it, for layouts that need one in the
+ * same place. In a 44dp row the icon gets an 18dp box 16dp above the row's
+ * bottom; shorter rows keep that box, so the icon looks the same.
+ */
+@Composable
+fun RowScope.BackspaceKey(
+    callback: Lp3KeyboardCallback,
+    enableKeyAnimation: Boolean,
+    rowHeight: Dp = STANDARD_ROW_HEIGHT_DP.dp
+) {
+    val iconBox = 18.dp
+    val top = (rowHeight - 16.dp - iconBox).coerceAtLeast(0.dp)
+    IconKey(
+        R.drawable.back_lp3,
+        SpecialKey.Backspace,
+        callback,
+        enableKeyAnimation,
+        width = ICON_KEY_WIDTH_DP.dp,
+        modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = top, bottom = rowHeight - top - iconBox)
+    )
 }
 
 @Composable
 fun ColumnScope.FinalRow(
     options: KeyboardOptions,
     callback: Lp3KeyboardCallback,
+    // Takes the emoji key's place when set (注音 puts its punctuation key there).
+    emojiSlot: (@Composable RowScope.() -> Unit)? = null,
     leftButton: @Composable RowScope.() -> Unit
 ) {
     Row(
@@ -641,7 +665,9 @@ fun ColumnScope.FinalRow(
     ) {
         val iconKeyWidth = STANDARD_KEY_WIDTH_DP + 12
         leftButton()
-        if (!options.emojis.isNullOrEmpty()) {
+        if (emojiSlot != null) {
+            emojiSlot()
+        } else if (!options.emojis.isNullOrEmpty()) {
             IconKey(
                 R.drawable.smile,
                 SpecialKey.Emojis,
