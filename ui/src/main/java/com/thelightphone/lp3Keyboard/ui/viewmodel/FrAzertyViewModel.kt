@@ -5,6 +5,7 @@ import com.thelightphone.lp3Keyboard.ui.LayoutOptions
 import com.thelightphone.lp3Keyboard.ui.Lp3KeyboardSwipeCallback
 import com.thelightphone.lp3Keyboard.ui.layout.FrAzerty
 import com.thelightphone.lp3Keyboard.ui.layout.Layout
+import com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
@@ -38,5 +39,5 @@ class FrAzertyLp3KeyboardViewModel<SwipeResult>(
     upperCaseLayout = FrAzerty.UpperCaseLayout,
     capsLockedLayout = FrAzerty.CapsLockedLayout,
 ) {
-    override val locale: Locale = Locale.FRENCH
+    override val locale: Locale = LayoutRegistryItem.FrAzerty.locale
 }

@@ -186,7 +186,8 @@ fun TextEntryScreen(
             val layout by keyboardViewModel.layoutFlow.collectAsState()
             val keyboardOptions by keyboardViewModel.keyboardOptionsFlow.collectAsState()
             val layoutOptions by keyboardViewModel.layoutOptionsFlow.collectAsState()
-            val editMenuOpen by keyboardViewModel.editMenuFlow.collectAsState()
+            val overlayMenu by keyboardViewModel.overlayMenu.collectAsState()
+            val editMenuOpen = overlayMenu != null
             // back closes whatever the close button would before it leaves the screen
             BackHandler(
                 enabled = editMenuOpen || !layout.isRootLayout,
