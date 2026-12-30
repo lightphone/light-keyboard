@@ -35,7 +35,6 @@ interface Lp3KeyboardViewModel<SwipeResultType> : Lp3KeyboardCallback, Lp3Keyboa
     /** the keyboard's language, for UI around it like the edit menu's labels. A layout that isn't
      *  English overrides it with its [com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem]'s */
     val locale: Locale
-        get() = Locale.ENGLISH
 
     /**
      * the back button, which closes whatever the close button would: the edit menu, or a

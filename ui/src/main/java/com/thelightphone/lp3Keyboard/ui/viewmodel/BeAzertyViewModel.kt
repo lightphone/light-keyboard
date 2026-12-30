@@ -5,7 +5,6 @@ import com.thelightphone.lp3Keyboard.ui.LayoutOptions
 import com.thelightphone.lp3Keyboard.ui.Lp3KeyboardSwipeCallback
 import com.thelightphone.lp3Keyboard.ui.layout.BeAzerty
 import com.thelightphone.lp3Keyboard.ui.layout.Layout
-import com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
@@ -27,7 +26,8 @@ class BeAzertyLp3KeyboardViewModel<SwipeResult>(
             enableKeyAnimation = true,
             swipeEnabled = false
         )
-    )
+    ),
+    locale: Locale
 ) : EnBaseViewModel<SwipeResult>(
     passedCallback = passedCallback,
     swipeCallback = swipeCallback,
@@ -38,6 +38,5 @@ class BeAzertyLp3KeyboardViewModel<SwipeResult>(
     lowerCaseLayout = BeAzerty.LowerCaseLayout,
     upperCaseLayout = BeAzerty.UpperCaseLayout,
     capsLockedLayout = BeAzerty.CapsLockedLayout,
-) {
-    override val locale: Locale = LayoutRegistryItem.BeAzerty.locale
-}
+    locale = locale
+)

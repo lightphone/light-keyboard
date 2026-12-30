@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * An abstract view model for the base, shared logic for English keyboards.
@@ -46,6 +47,7 @@ abstract class EnBaseViewModel<SwipeResult>(
     val lowerCaseLayout: Layout,
     val upperCaseLayout: Layout,
     val capsLockedLayout: Layout,
+    override val locale: Locale = Locale.ENGLISH
 ) : ViewModel(), Lp3KeyboardViewModel<SwipeResult> {
 
     var previousLayout: Layout? = null

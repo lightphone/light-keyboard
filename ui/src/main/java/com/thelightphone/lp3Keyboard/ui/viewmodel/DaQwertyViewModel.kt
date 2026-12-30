@@ -5,8 +5,10 @@ import com.thelightphone.lp3Keyboard.ui.LayoutOptions
 import com.thelightphone.lp3Keyboard.ui.Lp3KeyboardSwipeCallback
 import com.thelightphone.lp3Keyboard.ui.layout.DaQwerty
 import com.thelightphone.lp3Keyboard.ui.layout.Layout
+import com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 class DaQwertyLp3KeyboardViewModel<SwipeResult>(
     passedCallback: Lp3RepeatableKeyboardCallback,
@@ -25,7 +27,8 @@ class DaQwertyLp3KeyboardViewModel<SwipeResult>(
             enableKeyAnimation = true,
             swipeEnabled = false
         )
-    )
+    ),
+    locale: Locale
 ) : EnBaseViewModel<SwipeResult>(
     passedCallback = passedCallback,
     swipeCallback = swipeCallback,
@@ -36,4 +39,5 @@ class DaQwertyLp3KeyboardViewModel<SwipeResult>(
     lowerCaseLayout = DaQwerty.LowerCaseLayout,
     upperCaseLayout = DaQwerty.UpperCaseLayout,
     capsLockedLayout = DaQwerty.CapsLockedLayout,
+    locale = locale
 )
