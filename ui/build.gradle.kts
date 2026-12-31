@@ -37,6 +37,10 @@ android {
     kotlinOptions {
         jvmTarget = "11"
     }
+    testOptions {
+        // android.util.Log calls in unit tests return defaults instead of throwing
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 android.publishing {

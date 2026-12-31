@@ -1,5 +1,6 @@
 package com.thelightphone.lp3Keyboard.spellcheck
 
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -27,6 +28,8 @@ class SpellCheckController<KeyType>(
     private val skipRules: List<SkipRule> = SkipRules.default,
 ) {
     private companion object {
+        private const val TAG = "SpellCheckController"
+
         /** how long a row's text must sit still before it's checked, so typing doesn't start one per key */
         const val DEBOUNCE_MS = 200L
 
@@ -37,7 +40,7 @@ class SpellCheckController<KeyType>(
         const val CACHE_LIMIT = 128
     }
 
-    /** results by row text, least-recently-used first out */
+    /** results by row text, least-recently-used first out. Failed checks are never cached */
     private val cache = object : LinkedHashMap<String, List<Misspelling>>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Misspelling>>?) =
             size > CACHE_LIMIT
@@ -51,10 +54,10 @@ class SpellCheckController<KeyType>(
 
     private var cursorKey: KeyType? = null
 
-    private val _misspellings = MutableStateFlow<Map<KeyType, List<Misspelling>>>(emptyMap())
+    private val _misspellings = MutableStateFlow<Map<KeyType, Result<List<Misspelling>>>>(emptyMap())
 
     /** results by row key */
-    val misspellings: StateFlow<Map<KeyType, List<Misspelling>>> = _misspellings.asStateFlow()
+    val misspellings: StateFlow<Map<KeyType, Result<List<Misspelling>>>> = _misspellings.asStateFlow()
 
     private val inFlight = Semaphore(MAX_IN_FLIGHT)
 
@@ -92,7 +95,7 @@ class SpellCheckController<KeyType>(
             val cached = cache[row.text]
             if (cached != null) {
                 jobs.remove(row.key)
-                _misspellings.update { it + (row.key to cached) }
+                _misspellings.update { it + (row.key to Result.success(cached)) }
                 continue
             }
             jobs[row.key] = row.text to scope.launch { checkRow(row) }
@@ -104,12 +107,21 @@ class SpellCheckController<KeyType>(
         delay(DEBOUNCE_MS)
         inFlight.acquire()
         try {
-            val found = checker.check(row.text).filterNot { misspelling ->
-                val flagged = FlaggedWord(row.text, misspelling)
-                skipRules.any { it.skip(flagged) }
-            }
-            cache[row.text] = found
-            _misspellings.update { it + (row.key to found) }
+            checker.check(row.text)
+                .onSuccess { found ->
+                    val kept = found.filterNot { misspelling ->
+                        val flagged = FlaggedWord(row.text, misspelling)
+                        skipRules.any { it.skip(flagged) }
+                    }
+                    cache[row.text] = kept
+                    _misspellings.update { it + (row.key to Result.success(kept)) }
+                }
+                // the check failed: nothing to cache, so the row is checked again when it's
+                // rescheduled, and the failure is published by key so the UI can react
+                .onFailure { failure ->
+                    Log.w(TAG, "check failed for row", failure)
+                    _misspellings.update { it + (row.key to Result.failure(failure)) }
+                }
         } finally {
             inFlight.release()
         }

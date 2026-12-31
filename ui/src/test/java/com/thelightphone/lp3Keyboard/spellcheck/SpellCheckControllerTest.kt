@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -17,9 +18,9 @@ class SpellCheckControllerTest {
     private class RecordingChecker(val checked: MutableList<String>) : SpellChecker {
         override val name: String get() = "recording"
 
-        override suspend fun check(text: String): List<Misspelling> {
+        override suspend fun check(text: String): Result<List<Misspelling>> {
             checked += text
-            return listOf(Misspelling(0, text.length))
+            return Result.success(listOf(Misspelling(0, text.length)))
         }
     }
 
@@ -53,7 +54,7 @@ class SpellCheckControllerTest {
         val checker = object : SpellChecker {
             override val name: String get() = "hangs"
 
-            override suspend fun check(text: String): List<Misspelling> {
+            override suspend fun check(text: String): Result<List<Misspelling>> {
                 try {
                     awaitCancellation()
                 } finally {
@@ -77,10 +78,10 @@ class SpellCheckControllerTest {
         val checker = object : SpellChecker {
             override val name: String get() = "gated"
 
-            override suspend fun check(text: String): List<Misspelling> {
+            override suspend fun check(text: String): Result<List<Misspelling>> {
                 entered += text
                 if (text == "one") gate.await() // the first check hangs until cancelled
-                return listOf(Misspelling(0, 1))
+                return Result.success(listOf(Misspelling(0, 1)))
             }
         }
         val controller = SpellCheckController<String>(checker, backgroundScope)
@@ -91,7 +92,7 @@ class SpellCheckControllerTest {
         advanceTimeBy(400)
         assertEquals(listOf("one", "two"), entered)
         // only the settled text's result is in the map
-        assertEquals(listOf(Misspelling(0, 1)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(0, 1))), controller.misspellings.value["r0"])
     }
 
     @Test
@@ -106,7 +107,7 @@ class SpellCheckControllerTest {
         controller.setVisible(listOf(VisibleRow("r0", "one")))
         advanceTimeBy(400)
         assertEquals(listOf("one", "two"), checked) // served from the cache
-        assertEquals(listOf(Misspelling(0, 3)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(0, 3))), controller.misspellings.value["r0"])
     }
 
     @Test
@@ -119,10 +120,10 @@ class SpellCheckControllerTest {
         advanceTimeBy(400)
         controller.setVisible(listOf(VisibleRow("r0", "foo")))
         advanceTimeBy(400)
-        assertEquals(listOf(Misspelling(0, 3)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(0, 3))), controller.misspellings.value["r0"])
         controller.setVisible(listOf(VisibleRow("r0", "barbar")))
         advanceTimeBy(400)
-        assertEquals(listOf(Misspelling(0, 6)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(0, 6))), controller.misspellings.value["r0"])
         assertEquals(listOf("foo", "barbar"), checked) // both served from cache
     }
 
@@ -133,7 +134,7 @@ class SpellCheckControllerTest {
         val checker = object : SpellChecker {
             override val name: String get() = "counting"
 
-            override suspend fun check(text: String): List<Misspelling> {
+            override suspend fun check(text: String): Result<List<Misspelling>> {
                 inFlight++
                 max = maxOf(max, inFlight)
                 try {
@@ -141,7 +142,7 @@ class SpellCheckControllerTest {
                 } finally {
                     inFlight--
                 }
-                return emptyList()
+                return Result.success(emptyList())
             }
         }
         val controller = SpellCheckController<String>(checker, backgroundScope)
@@ -155,8 +156,10 @@ class SpellCheckControllerTest {
     private object EveryWordChecker : SpellChecker {
         override val name: String get() = "every-word"
 
-        override suspend fun check(text: String): List<Misspelling> =
-            Regex("""\S+""").findAll(text).map { Misspelling(it.range.first, it.range.last + 1) }.toList()
+        override suspend fun check(text: String): Result<List<Misspelling>> =
+            Result.success(
+                Regex("""\S+""").findAll(text).map { Misspelling(it.range.first, it.range.last + 1) }.toList()
+            )
     }
 
     @Test
@@ -164,7 +167,7 @@ class SpellCheckControllerTest {
         val controller = SpellCheckController<String>(EveryWordChecker, backgroundScope)
         controller.setVisible(listOf(VisibleRow("r0", "see example.com now")))
         advanceTimeBy(400)
-        assertEquals(listOf(Misspelling(0, 3), Misspelling(16, 19)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(0, 3), Misspelling(16, 19))), controller.misspellings.value["r0"])
     }
 
     @Test
@@ -174,6 +177,34 @@ class SpellCheckControllerTest {
         controller.setVisible(listOf(VisibleRow("r0", "see example.com now")))
         advanceTimeBy(400)
         // no link rule this time: only the short words go
-        assertEquals(listOf(Misspelling(4, 15)), controller.misspellings.value["r0"])
+        assertEquals(Result.success(listOf(Misspelling(4, 15))), controller.misspellings.value["r0"])
+    }
+
+    @Test
+    fun `a failed check is published as a failure, not cached, and tried again`() = runTest {
+        val checked = mutableListOf<String>()
+        var fail = true
+        val checker = object : SpellChecker {
+            override val name: String get() = "flaky"
+
+            override suspend fun check(text: String): Result<List<Misspelling>> {
+                checked += text
+                return if (fail) Result.failure(IllegalStateException("engine died"))
+                else Result.success(listOf(Misspelling(0, text.length)))
+            }
+        }
+        val controller = SpellCheckController<String>(checker, backgroundScope)
+        controller.setVisible(listOf(VisibleRow("r0", "one")))
+        advanceTimeBy(400)
+        assertEquals(listOf("one"), checked)
+        assertTrue(controller.misspellings.value["r0"]!!.exceptionOrNull() is IllegalStateException)
+        // the failure isn't cached: showing the row again checks it again
+        fail = false
+        controller.setVisible(emptyList())
+        advanceTimeBy(1)
+        controller.setVisible(listOf(VisibleRow("r0", "one")))
+        advanceTimeBy(400)
+        assertEquals(listOf("one", "one"), checked)
+        assertEquals(Result.success(listOf(Misspelling(0, 3))), controller.misspellings.value["r0"])
     }
 }

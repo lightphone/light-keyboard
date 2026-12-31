@@ -9,9 +9,10 @@ interface SpellChecker {
     val name: String
 
     /**
-     * the misspelled ranges in [text], as char offsets into [text], in order
+     * checks [text], answering with success (the misspelled ranges in [text], in order, or empty)
+     * or failure (the check failed to run: no engine, timeout, etc)
      */
-    suspend fun check(text: String): List<Misspelling>
+    suspend fun check(text: String): Result<List<Misspelling>>
 
     fun close() {}
 }

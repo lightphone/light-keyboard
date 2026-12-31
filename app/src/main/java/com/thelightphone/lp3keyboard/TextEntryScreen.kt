@@ -4,12 +4,11 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.res.Configuration
 import android.content.res.Resources
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.createBitmap
 import com.thelightphone.lp3Keyboard.textentry.TextEntryAction
 import com.thelightphone.lp3Keyboard.textentry.TextEntryIcon
 import com.thelightphone.lp3Keyboard.textentry.TextEntryMode
@@ -84,7 +84,6 @@ import com.thelightphone.lp3Keyboard.ui.viewmodel.Lp3RepeatableKeyboardCallback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
-import androidx.core.graphics.createBitmap
 
 // MULTI-LINE LAYOUT IS NOT FINAL!
 
@@ -187,10 +186,10 @@ fun TextEntryScreen(
             val keyboardOptions by keyboardViewModel.keyboardOptionsFlow.collectAsState()
             val layoutOptions by keyboardViewModel.layoutOptionsFlow.collectAsState()
             val overlayMenu by keyboardViewModel.overlayMenu.collectAsState()
-            val editMenuOpen = overlayMenu != null
+            val overlayShowing = overlayMenu != null
             // back closes whatever the close button would before it leaves the screen
             BackHandler(
-                enabled = editMenuOpen || !layout.isRootLayout,
+                enabled = overlayShowing || !layout.isRootLayout,
                 onBack = keyboardViewModel::onBack
             )
             Box(
@@ -208,8 +207,8 @@ fun TextEntryScreen(
                     additionalBottomHeight = KEYBOARD_BOTTOM_HEIGHT_UNITS.gridUnits(),
                     bottomBar = bottomBar,
                     // only while open: without an overlay, the close button closes sub-layouts like emoji
-                    onOverlayDismissed = if (editMenuOpen) keyboardViewModel::onBack else null,
-                    overlay = if (editMenuOpen) {
+                    onOverlayDismissed = if (overlayShowing) keyboardViewModel::onBack else null,
+                    overlay = if (overlayShowing) {
                         { EditMenu(keyboardViewModel.locale, styles.button, keyboardViewModel::onEditAction) }
                     } else {
                         null

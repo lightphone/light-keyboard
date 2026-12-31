@@ -22,10 +22,10 @@ class ReplyQueueTest {
     fun `replies are handed to the rows in send order`() = runTest {
         val queue = ReplyQueue()
         val entries = ArrayList<ReplyQueue.Entry>()
-        val jobs = ArrayList<Deferred<List<Misspelling>>>()
+        val jobs = ArrayList<Deferred<Result<List<Misspelling>>>>()
         for (text in listOf("a", "b", "c")) {
             jobs += async(start = CoroutineStart.UNDISPATCHED) {
-                suspendCancellableCoroutine<List<Misspelling>> { cont -> entries += queue.add(text, cont) }
+                suspendCancellableCoroutine { cont -> entries += queue.add(text, cont) }
             }
         }
         assertSame(entries[0], queue.deliver())
@@ -33,18 +33,18 @@ class ReplyQueueTest {
         assertSame(entries[2], queue.deliver())
         assertNull(queue.deliver())
         // the rows the queue handed out are the ones that come back
-        entries.forEach { it.cont.resume(emptyList()) }
-        jobs.forEach { assertEquals(emptyList<Misspelling>(), it.await()) }
+        entries.forEach { it.cont.resume(Result.success(emptyList())) }
+        jobs.forEach { assertEquals(Result.success(emptyList<Misspelling>()), it.await()) }
     }
 
     @Test
     fun `a late reply after a cancel is dropped and the live rows keep their order`() = runTest {
         val queue = ReplyQueue()
         val entries = ArrayList<ReplyQueue.Entry>()
-        val jobs = ArrayList<Deferred<List<Misspelling>>>()
+        val jobs = ArrayList<Deferred<Result<List<Misspelling>>>>()
         for (text in listOf("a", "b", "c")) {
             jobs += async(start = CoroutineStart.UNDISPATCHED) {
-                suspendCancellableCoroutine<List<Misspelling>> { cont -> entries += queue.add(text, cont) }
+                suspendCancellableCoroutine { cont -> entries += queue.add(text, cont) }
             }
         }
         queue.cancel(entries[0])
@@ -61,10 +61,10 @@ class ReplyQueueTest {
     fun `a failed send behind a marked entry leaves the queue, and close skips what was already resumed`() = runTest {
         val queue = ReplyQueue()
         val entries = ArrayList<ReplyQueue.Entry>()
-        val jobs = ArrayList<Deferred<List<Misspelling>>>()
+        val jobs = ArrayList<Deferred<Result<List<Misspelling>>>>()
         for (text in listOf("a", "b")) {
             jobs += async(start = CoroutineStart.UNDISPATCHED) {
-                suspendCancellableCoroutine<List<Misspelling>> { cont -> entries += queue.add(text, cont) }
+                suspendCancellableCoroutine { cont -> entries += queue.add(text, cont) }
             }
         }
         queue.cancel(entries[0])
@@ -72,7 +72,7 @@ class ReplyQueueTest {
         // takes its entry out of the queue, even though a marked entry from a cancelled row sits
         // ahead of it. Mirroring that order here means a broken remove() would leave an
         // already-resumed continuation in the queue for close() to resume a second time
-        entries[1].cont.resume(emptyList())
+        entries[1].cont.resume(Result.success(emptyList()))
         queue.remove(entries[1])
         // close hands nothing back and leaves the marked entry alone: resuming a continuation
         // twice throws, and resuming a cancelled one does nothing at best
@@ -84,9 +84,9 @@ class ReplyQueueTest {
     fun `close hands empty results back to the rows still waiting`() = runTest {
         val queue = ReplyQueue()
         val job = async(start = CoroutineStart.UNDISPATCHED) {
-            suspendCancellableCoroutine<List<Misspelling>> { cont -> queue.add("a", cont) }
+            suspendCancellableCoroutine { cont -> queue.add("a", cont) }
         }
         queue.close()
-        assertEquals(emptyList<Misspelling>(), job.await())
+        assertEquals(Result.success(emptyList<Misspelling>()), job.await())
     }
 }

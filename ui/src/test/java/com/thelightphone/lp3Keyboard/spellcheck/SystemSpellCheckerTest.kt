@@ -10,17 +10,17 @@ import java.util.Locale
 
 class SystemSpellCheckerTest {
     @Test
-    fun `with no platform manager the check comes back empty`() = runBlocking {
+    fun `with no platform manager the check fails`() = runBlocking {
         val checker = SystemSpellChecker(Locale.ENGLISH) { null }
         assertEquals("system", checker.name)
-        assertTrue(checker.check("hello wrold").isEmpty())
+        assertTrue(checker.check("hello wrold").isFailure)
         checker.close()
     }
 
     @Test
     fun `blank text is not checked`() = runBlocking {
         val checker = SystemSpellChecker(Locale.ENGLISH) { null }
-        assertTrue(checker.check("   ").isEmpty())
+        assertEquals(Result.success(emptyList<Misspelling>()), checker.check("   "))
     }
 
     @Test

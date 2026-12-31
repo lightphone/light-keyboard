@@ -1,5 +1,6 @@
 package com.thelightphone.lp3Keyboard.spellcheck
 
+import android.util.Log
 import android.view.textservice.SentenceSuggestionsInfo
 import android.view.textservice.SpellCheckerSession
 import android.view.textservice.SpellCheckerSession.SpellCheckerSessionListener
@@ -29,6 +30,8 @@ class SystemSpellChecker(
     private val manager: () -> TextServicesManager?,
 ) : SpellChecker {
     companion object {
+        private const val TAG = "SystemSpellChecker"
+
         /** how long a row waits for the engine before it's given up on */
         const val TIMEOUT_MS = 2000L
 
@@ -56,15 +59,25 @@ class SystemSpellChecker(
 
     private var closed = false
 
-    override suspend fun check(text: String): List<Misspelling> {
-        val tsm = runCatching { manager() }.getOrNull() ?: return emptyList()
-        if (text.isBlank()) return emptyList()
-        val found = mutex.withLock {
-            val result = withTimeoutOrNull(TIMEOUT_MS) {
+    override suspend fun check(text: String): Result<List<Misspelling>> {
+        if (text.isBlank()) return Result.success(emptyList())
+        val managerResult = runCatching { manager() }
+        val tsm = managerResult.getOrNull()
+        if (tsm == null) {
+            // the real exception when the manager threw, a plain one when it just wasn't there
+            val failure = managerResult.exceptionOrNull() ?: IllegalStateException("no text services manager")
+            Log.w(TAG, "check failed", failure)
+            return Result.failure(failure)
+        }
+        val result = mutex.withLock {
+            withTimeoutOrNull(TIMEOUT_MS) {
                 suspendCancellableCoroutine { cont ->
-                    val pair = runCatching { openSession(tsm) }.getOrNull()
+                    val opened = runCatching { openSession(tsm) }
+                    val pair = opened.getOrNull()
                     if (pair == null) {
-                        cont.resume(emptyList())
+                        val failure = opened.exceptionOrNull() ?: IllegalStateException("no spell checker session")
+                        Log.w(TAG, "check failed", failure)
+                        cont.resume(Result.failure(failure))
                         return@suspendCancellableCoroutine
                     }
                     val (session, queue) = pair
@@ -75,17 +88,21 @@ class SystemSpellChecker(
                     runCatching { session.getSentenceSuggestions(arrayOf(TextInfo(text)), SUGGESTIONS_LIMIT) }
                         .onFailure {
                             // the request never went out, no reply will ever arrive for it
+                            Log.w(TAG, "failed to send check", it)
                             queue.cancel(entry)
                             synchronized(lock) { queue.remove(entry) }
-                            cont.resume(emptyList())
+                            cont.resume(Result.failure(it))
                         }
                 }
+            }.also { result ->
+                // timed out, flush that session
+                if (result == null) {
+                    Log.w(TAG, "check timed out after ${TIMEOUT_MS}ms")
+                    synchronized(lock) { dropSession() }
+                }
             }
-            // timed out, flush that session
-            if (result == null) synchronized(lock) { dropSession() }
-            result
         }
-        return found.orEmpty()
+        return result ?: Result.failure(IllegalStateException("timed out after ${TIMEOUT_MS}ms"))
     }
 
     /**
@@ -121,7 +138,7 @@ class SystemSpellChecker(
                 override fun onGetSentenceSuggestions(results: Array<SentenceSuggestionsInfo>) {
                     synchronized(lock) {
                         val head = newQueue.deliver() ?: return
-                        head.cont.resume(mapMisspellings(head.text, results))
+                        head.cont.resume(Result.success(mapMisspellings(head.text, results)))
                     }
                 }
 
@@ -193,14 +210,14 @@ internal fun wordIsMisspelled(attributes: Int, suggestions: List<String>, word: 
  * The queue itself is not synchronized!! [SystemSpellChecker] should guard it with its lock
  */
 internal class ReplyQueue {
-    class Entry(val text: String, val cont: CancellableContinuation<List<Misspelling>>) {
+    class Entry(val text: String, val cont: CancellableContinuation<Result<List<Misspelling>>>) {
         @Volatile
         internal var cancelled = false
     }
 
     private val entries = ArrayDeque<Entry>()
 
-    fun add(text: String, cont: CancellableContinuation<List<Misspelling>>): Entry =
+    fun add(text: String, cont: CancellableContinuation<Result<List<Misspelling>>>): Entry =
         Entry(text, cont).also { entries.addLast(it) }
 
     fun cancel(entry: Entry) {
@@ -224,7 +241,7 @@ internal class ReplyQueue {
             // a marked entry's continuation is cancelled (resuming it would be silently ignored)
             // or already resumed by the failed-send path (resuming one twice throws), so marked
             // entries are left alone
-            if (!entry.cancelled) entry.cont.resume(emptyList())
+            if (!entry.cancelled) entry.cont.resume(Result.success(emptyList()))
         }
     }
 }
