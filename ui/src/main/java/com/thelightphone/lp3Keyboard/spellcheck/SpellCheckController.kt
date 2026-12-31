@@ -91,6 +91,7 @@ class SpellCheckController<KeyType>(
             _misspellings.update { it - row.key }
             val cached = cache[row.text]
             if (cached != null) {
+                jobs.remove(row.key)
                 _misspellings.update { it + (row.key to cached) }
                 continue
             }

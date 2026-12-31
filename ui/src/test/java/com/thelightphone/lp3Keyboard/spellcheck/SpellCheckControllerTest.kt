@@ -110,6 +110,23 @@ class SpellCheckControllerTest {
     }
 
     @Test
+    fun `switching back and forth between two cached texts keeps results in sync`() = runTest {
+        val checked = mutableListOf<String>()
+        val controller = SpellCheckController<String>(RecordingChecker(checked), backgroundScope)
+        controller.setVisible(listOf(VisibleRow("r0", "foo")))
+        advanceTimeBy(400)
+        controller.setVisible(listOf(VisibleRow("r0", "barbar")))
+        advanceTimeBy(400)
+        controller.setVisible(listOf(VisibleRow("r0", "foo")))
+        advanceTimeBy(400)
+        assertEquals(listOf(Misspelling(0, 3)), controller.misspellings.value["r0"])
+        controller.setVisible(listOf(VisibleRow("r0", "barbar")))
+        advanceTimeBy(400)
+        assertEquals(listOf(Misspelling(0, 6)), controller.misspellings.value["r0"])
+        assertEquals(listOf("foo", "barbar"), checked) // both served from cache
+    }
+
+    @Test
     fun `only three checks run at once`() = runTest {
         var inFlight = 0
         var max = 0
