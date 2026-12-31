@@ -18,14 +18,23 @@ interface Lp3KeyboardViewModel<SwipeResultType> : Lp3KeyboardCallback, Lp3Keyboa
     /** Called by the IME after each character to handle system-requested caps. */
     fun setCapsMode(enabled: Boolean)
 
-    /** whether the edit menu (copy, paste...) shows in place of the keys */
-    val editMenuFlow: StateFlow<Boolean>
+    /** the menu showing in place of the keys (edit actions, spelling suggestions), or null */
+    val overlayMenu: StateFlow<OverlayMenu?>
 
     fun showEditMenu()
 
-    /** the keyboard's language, for UI around it like the edit menu's labels */
+    /**
+     * shows the suggestions for the misspelled [word] as an overlay, after querying via [fetch]
+     * Picking one closes the menu and hands it to [onPick]
+     */
+    fun showSuggestions(word: String, fetch: suspend () -> List<String>, onPick: (String) -> Unit)
+
+    /** a suggestion from the open suggestions menu was picked */
+    fun onSuggestionPicked(suggestion: String)
+
+    /** the keyboard's language, for UI around it like the edit menu's labels. A layout that isn't
+     *  English overrides it with its [com.thelightphone.lp3Keyboard.ui.layout.LayoutRegistryItem]'s */
     val locale: Locale
-        get() = Locale.ENGLISH
 
     /**
      * the back button, which closes whatever the close button would: the edit menu, or a

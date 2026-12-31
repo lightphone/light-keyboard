@@ -7,6 +7,7 @@ import com.thelightphone.lp3Keyboard.ui.layout.Layout
 import com.thelightphone.lp3Keyboard.ui.layout.NoQwerty
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.util.Locale
 
 class NoQwertyLp3KeyboardViewModel<SwipeResult>(
     passedCallback: Lp3RepeatableKeyboardCallback,
@@ -25,7 +26,8 @@ class NoQwertyLp3KeyboardViewModel<SwipeResult>(
             enableKeyAnimation = true,
             swipeEnabled = false
         )
-    )
+    ),
+    locale: Locale
 ) : EnBaseViewModel<SwipeResult>(
     passedCallback = passedCallback,
     swipeCallback = swipeCallback,
@@ -36,4 +38,5 @@ class NoQwertyLp3KeyboardViewModel<SwipeResult>(
     lowerCaseLayout = NoQwerty.LowerCaseLayout,
     upperCaseLayout = NoQwerty.UpperCaseLayout,
     capsLockedLayout = NoQwerty.CapsLockedLayout,
+    locale = locale
 )

@@ -98,7 +98,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
 
         LayoutRegistryItem.BeAzerty -> BeAzertyLp3KeyboardViewModel(
@@ -106,7 +107,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
 
         LayoutRegistryItem.SvQwerty -> SvQwertyLp3KeyboardViewModel(
@@ -114,7 +116,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
 
         LayoutRegistryItem.FiQwerty -> FiQwertyLp3KeyboardViewModel(
@@ -122,7 +125,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
 
         LayoutRegistryItem.DaQwerty -> DaQwertyLp3KeyboardViewModel(
@@ -130,7 +134,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
 
         LayoutRegistryItem.NoQwerty -> NoQwertyLp3KeyboardViewModel(
@@ -138,7 +143,8 @@ fun <SwipeResultType> LayoutRegistryItem.buildRootViewModel(
             swipeCallback,
             haptic,
             optionsForLayout,
-            keyboardOptionsFlow
+            keyboardOptionsFlow,
+            locale
         )
     }
 }

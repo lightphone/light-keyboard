@@ -5,8 +5,11 @@ import com.thelightphone.lp3Keyboard.ui.layout.EnShared
 import com.thelightphone.lp3Keyboard.ui.viewmodel.CapsMode
 import com.thelightphone.lp3Keyboard.ui.viewmodel.EnQwertyLp3KeyboardViewModel
 import com.thelightphone.lp3Keyboard.ui.viewmodel.Lp3RepeatableKeyboardCallback
+import com.thelightphone.lp3Keyboard.ui.viewmodel.OverlayMenu
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -14,7 +17,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -31,11 +34,16 @@ class EnQwertyViewModelTest {
         swipeCallback = swipeCallback,
     )
 
+    private val main = StandardTestDispatcher()
+
+    /** runs what the view model launched on its scope */
+    private fun runLaunched() = main.scheduler.advanceUntilIdle()
+
     @Before
     fun setUp() {
         // onKeyLongPressed launches a coroutine on viewModelScope, which needs a Main
         // dispatcher installed even for the ones that complete without suspending.
-        Dispatchers.setMain(StandardTestDispatcher())
+        Dispatchers.setMain(main)
     }
 
     @After
@@ -194,11 +202,11 @@ class EnQwertyViewModelTest {
     @Test
     fun `edit actions close the edit menu and go to the callback`() {
         vm.showEditMenu()
-        assertTrue(vm.editMenuFlow.value)
+        assertEquals(OverlayMenu.Edit, vm.overlayMenu.value)
 
         vm.onEditAction(EditAction.Paste)
 
-        assertFalse(vm.editMenuFlow.value)
+        assertNull(vm.overlayMenu.value)
         verify(exactly = 1) { callback.onEditAction(EditAction.Paste) }
     }
 
@@ -208,7 +216,7 @@ class EnQwertyViewModelTest {
         vm.showEditMenu()
 
         vm.onBack()
-        assertFalse(vm.editMenuFlow.value)
+        assertNull(vm.overlayMenu.value)
         assertSame(EnShared.EmojiLayout, vm.layoutFlow.value)
 
         vm.onBack()
@@ -223,5 +231,82 @@ class EnQwertyViewModelTest {
         vm.onBack()
 
         assertSame(EnQwerty.LowerCaseLayout, vm.layoutFlow.value)
+    }
+
+    @Test
+    fun `picking a suggestion closes the menu and hands the pick over`() {
+        val picked = mutableListOf<String>()
+        vm.showSuggestions("qiuck", { listOf("quick", "quack") }) { picked += it }
+        runLaunched()
+        assertEquals(OverlayMenu.Suggestions("qiuck", listOf("quick", "quack")), vm.overlayMenu.value)
+
+        vm.onSuggestionPicked("quick")
+
+        assertNull(vm.overlayMenu.value)
+        assertEquals(listOf("quick"), picked)
+        // the menu's gone, so a second pick (a double tap) does nothing
+        vm.onSuggestionPicked("quack")
+        assertEquals(listOf("quick"), picked)
+    }
+
+    @Test
+    fun `the menu is pending until slow suggestions arrive`() {
+        val answer = CompletableDeferred<List<String>>()
+        vm.showSuggestions("qiuck", { answer.await() }) {}
+        runLaunched()
+        assertEquals(OverlayMenu.PendingSuggestions("qiuck"), vm.overlayMenu.value)
+
+        answer.complete(listOf("quick"))
+        runLaunched()
+        assertEquals(OverlayMenu.Suggestions("qiuck", listOf("quick")), vm.overlayMenu.value)
+    }
+
+    @Test
+    fun `no suggestions, or a failed fetch, falls back to the edit menu`() {
+        vm.showSuggestions("qiuck", { emptyList() }) {}
+        runLaunched()
+        assertEquals(OverlayMenu.Edit, vm.overlayMenu.value)
+
+        vm.onBack()
+        vm.showSuggestions("qiuck", { error("engine gone") }) {}
+        runLaunched()
+        assertEquals(OverlayMenu.Edit, vm.overlayMenu.value)
+    }
+
+    @Test
+    fun `closing a pending menu cancels the fetch, and its answer never reopens it`() {
+        val answer = CompletableDeferred<List<String>>()
+        var cancelled = false
+        vm.showSuggestions("qiuck", {
+            try { answer.await() } catch (e: CancellationException) { cancelled = true; throw e }
+        }) {}
+        runLaunched()
+
+        vm.onBack()
+        runLaunched()
+        assertNull(vm.overlayMenu.value)
+        assertTrue(cancelled)
+
+        answer.complete(listOf("quick"))
+        runLaunched()
+        assertNull(vm.overlayMenu.value)
+    }
+
+    @Test
+    fun `closing the suggestions menu, or swapping it for the edit menu, drops its pick`() {
+        val picked = mutableListOf<String>()
+        vm.showSuggestions("qiuck", { listOf("quick") }) { picked += it }
+        runLaunched()
+        vm.onBack()
+        assertNull(vm.overlayMenu.value)
+        vm.onSuggestionPicked("quick")
+
+        vm.showSuggestions("qiuck", { listOf("quick") }) { picked += it }
+        runLaunched()
+        vm.showEditMenu()
+        assertEquals(OverlayMenu.Edit, vm.overlayMenu.value)
+        vm.onSuggestionPicked("quick")
+
+        assertEquals(emptyList<String>(), picked)
     }
 }

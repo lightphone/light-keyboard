@@ -26,7 +26,8 @@ class FrAzertyLp3KeyboardViewModel<SwipeResult>(
             enableKeyAnimation = true,
             swipeEnabled = false
         )
-    )
+    ),
+    locale: Locale
 ) : EnBaseViewModel<SwipeResult>(
     passedCallback = passedCallback,
     swipeCallback = swipeCallback,
@@ -37,6 +38,5 @@ class FrAzertyLp3KeyboardViewModel<SwipeResult>(
     lowerCaseLayout = FrAzerty.LowerCaseLayout,
     upperCaseLayout = FrAzerty.UpperCaseLayout,
     capsLockedLayout = FrAzerty.CapsLockedLayout,
-) {
-    override val locale: Locale = Locale.FRENCH
-}
+    locale = locale
+)

@@ -10,12 +10,14 @@ import com.thelightphone.lp3Keyboard.ui.SpecialKey
 import com.thelightphone.lp3Keyboard.ui.SpecialKey.Close
 import com.thelightphone.lp3Keyboard.ui.layout.EnShared
 import com.thelightphone.lp3Keyboard.ui.layout.Layout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * An abstract view model for the base, shared logic for English keyboards.
@@ -45,6 +47,7 @@ abstract class EnBaseViewModel<SwipeResult>(
     val lowerCaseLayout: Layout,
     val upperCaseLayout: Layout,
     val capsLockedLayout: Layout,
+    override val locale: Locale = Locale.ENGLISH
 ) : ViewModel(), Lp3KeyboardViewModel<SwipeResult> {
 
     var previousLayout: Layout? = null
@@ -71,6 +74,12 @@ abstract class EnBaseViewModel<SwipeResult>(
 
     private val heldSpecialKeys = mutableMapOf<SpecialKey, Job>()
     private val heldKeys = mutableMapOf<Int, Job>()
+
+    /** what picking a suggestion does, while the suggestions menu is open: set by [showSuggestions] */
+    private var pickAction: ((String) -> Unit)? = null
+
+    /** the suggestions being fetched for the pending menu; cancelled when the menu closes */
+    private var suggestionsJob: Job? = null
 
     override fun cancelHeldKeys() {
         heldSpecialKeys.values.forEach { it.cancel() }
@@ -254,25 +263,65 @@ abstract class EnBaseViewModel<SwipeResult>(
         delegateCallback?.onSubmitWord("$word ")
     }
 
-    override val editMenuFlow = MutableStateFlow(false)
+    override val overlayMenu = MutableStateFlow<OverlayMenu?>(null)
 
     override fun showEditMenu() {
         haptic()
         cancelHeldKeys()
-        editMenuFlow.value = true
+        closeOverlayMenu()
+        overlayMenu.value = OverlayMenu.Edit
     }
 
     // open for language specific tweaks to editing
     override fun onEditAction(action: EditAction) {
         haptic()
-        editMenuFlow.value = false
+        closeOverlayMenu()
         delegateCallback?.onEditAction(action)
     }
 
+    override fun showSuggestions(word: String, fetch: suspend () -> List<String>, onPick: (String) -> Unit) {
+        haptic()
+        cancelHeldKeys()
+        closeOverlayMenu()
+        pickAction = onPick
+        overlayMenu.value = OverlayMenu.PendingSuggestions(word)
+        // viewModelScope runs on Main.immediate: suggestions that are already known replace the
+        // pending menu before it's ever drawn
+        suggestionsJob = viewModelScope.launch {
+            val suggestions = try {
+                fetch()
+            } catch (e: CancellationException) {
+                throw e // the menu was closed or replaced; leave it be
+            } catch (_: Exception) {
+                emptyList()
+            }
+            if (suggestions.isEmpty()) {
+                pickAction = null
+                overlayMenu.value = OverlayMenu.Edit
+            } else {
+                overlayMenu.value = OverlayMenu.Suggestions(word, suggestions)
+            }
+        }
+    }
+
+    override fun onSuggestionPicked(suggestion: String) {
+        haptic()
+        val pick = pickAction
+        closeOverlayMenu()
+        pick?.invoke(suggestion)
+    }
+
+    private fun closeOverlayMenu() {
+        suggestionsJob?.cancel()
+        suggestionsJob = null
+        overlayMenu.value = null
+        pickAction = null
+    }
+
     override fun onBack() {
-        when {
-            editMenuFlow.value -> editMenuFlow.value = false
-            !layoutFlow.value.isRootLayout -> showAlphabetLayout()
+        when (overlayMenu.value) {
+            null -> if (!layoutFlow.value.isRootLayout) showAlphabetLayout()
+            else -> closeOverlayMenu()
         }
     }
 
@@ -309,5 +358,6 @@ abstract class EnBaseViewModel<SwipeResult>(
     override fun onCleared() {
         super.onCleared()
         cancelHeldKeys()
+        closeOverlayMenu()
     }
 }
